@@ -224,3 +224,66 @@ flowchart LR
 - Review every sprint for changes in API contracts, security controls, and modernization status.
 - Treat backlog items as living work packages and update size/order based on production telemetry and release pressure.
 
+---
+
+## 11) Architectural Patterns explained
+Adapter Pattern was implemented in the legacy 2.0 integration layer, specifically under:
+
+Development/2.0/CollectionsWeb-WS
+The Adapter pattern shows up in these roles:
+
+baseAdapter (Development/2.0/CollectionsWeb-WS/baseAdapter.cs)
+defines the common contract (abstract operations like getDebtor(), makeCreditCardPayment(), etc.)
+crsAdapter (Development/2.0/CollectionsWeb-WS/crsAdapter.cs)
+concrete adapter that translates those generic operations into calls to CRSWrapper.CRS (external system API)
+dcController (Development/2.0/CollectionsWeb-WS/dcController.cs)
+uses createBusinessObject() to instantiate the adapter and call through the abstract interface
+So: the Adapter pattern is not primarily in 5.0, it is a strong pattern in the 2.0 CollectionsWeb-WS layer used to isolate the external CRS integration.
+
+Factory Method: also in the legacy 2.0 layer (Development/2.0/CollectionsWeb-WS).
+
+dcController.createBusinessObject() in dcController.cs acts as the factory method.
+It reads adapter type from config (Parameters["Adapter"]) and creates it via Activator.CreateInstance(...).
+That is runtime selection/creation of a concrete baseAdapter implementation.
+Dependency Injection: in the 5.0 apps (modern ASP.NET Core composition root).
+
+Development/5.0/tsi.collections.services/Startup.cs
+registers services via ConfigureServices(...), e.g. AddMvc(), AddDbContext<PaymentDataContext>(...), Configure<AppSettings>(...).
+Development/5.0/tsi.collections.web/Startup.cs
+same DI container pattern for MVC/options.
+Constructor injection example:
+Development/5.0/tsi.collections.web/controllers/PaymentController.cs
+receives IOptions<AppSettings> in constructor.
+So in short:
+
+Factory Method -> 2.0 legacy CollectionsWeb-WS
+Dependency Injection -> 5.0 tsi.collections.web and tsi.collections.services
+
+---
+
+## 12) Architectural Patterns explained for Folder 4.5
+
+MVC pattern (presentation layer)
+
+In Development/4.5/tsi.collections.web/Controllers/* (HomeController, PaymentController, AccountController, ManageController).
+Standard ASP.NET MVC controller/view flow.
+Web API Controller pattern (service layer)
+
+In Development/4.5/tsi.collections.services/Controllers/* (AuthenticateController, DataLakeController, Payments/PaymentController, etc.).
+Endpoints are organized as controller actions returning IHttpActionResult / HttpResponseMessage.
+Layered/N-tier separation
+
+tsi.collections.web (UI) and tsi.collections.services (API/data) are separate projects.
+Data access is performed through EF context DataConnect in Development/4.5/tsi.collections.services/Models/DataConnect.Context.cs.
+Template Method (base-controller hook style)
+
+Development/4.5/tsi.collections.web/Controllers/BaseController.cs overrides OnActionExecuted(...) to apply common post-action behavior for derived controllers.
+Dependency management via OWIN per-request context (light DI/lifetime pattern)
+
+In Development/4.5/tsi.collections.web/App_Start/Startup.Auth.cs using CreatePerOwinContext(...).
+This is not a full modern DI container style like Core, but it does apply inversion/lifetime composition for auth components.
+What I don’t see as strong first-class patterns in 4.5 (compared to 2.0):
+
+No clear Adapter/Factory Method implementation like baseAdapter/crsAdapter + runtime factory in 2.0.
+No explicit Repository/Unit of Work abstraction beyond EF DbContext usage.
+If you want, I can add a dedicated “4.5 pattern map” section into Development/5.0/ARCHITECTURE.md so each version (2.0, 4.5, 5.0) has its own pattern breakdown.
